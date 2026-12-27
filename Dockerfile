@@ -1,52 +1,43 @@
 
-# Copyright 2020 Google LLC
-#
-# Licensed under the Apache License, Version 2.0
+# Use the same Python version used to generate requirements.txt
+FROM python:3.10-slim AS base
 
-FROM python:3.10.8-slim@sha256:49749648f4426b31b20fca55ad854caa55ff59dc604f2f76b57d814e0a47c181 AS base
-
+# Builder stage
 FROM base AS builder
 
-# Install required packages
-RUN apt-get -o Acquire::Retries=3 update \
-    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-        wget \
-        g++ \
-        ca-certificates \
+# Install system build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Download the grpc health probe
-ENV GRPC_HEALTH_PROBE_VERSION=v0.4.18
+WORKDIR /build
 
-RUN wget -qO /bin/grpc_health_probe \
-    https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/${GRPC_HEALTH_PROBE_VERSION}/grpc_health_probe-linux-amd64 \
-    && chmod +x /bin/grpc_health_probe
+# Copy requirements
+COPY requirements.txt .
+
+# Install compatible build dependencies
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir "setuptools==80.9.0" wheel
 
 # Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --no-build-isolation \
+    -r requirements.txt
 
-FROM base AS without-grpc-health-probe-bin
 
-# Enable unbuffered logging
+# Runtime stage
+FROM base AS runtime
+
 ENV PYTHONUNBUFFERED=1
+ENV PORT=8080
 
-# Enable Profiler
-ENV ENABLE_PROFILER=1
+WORKDIR /recommendationservice
 
-WORKDIR /email_server
-
-# Copy installed Python packages from builder
+# Copy installed Python packages
 COPY --from=builder /usr/local/lib/python3.10/ /usr/local/lib/python3.10/
 
-# Copy application files
+# Copy application
 COPY . .
 
 EXPOSE 8080
 
 ENTRYPOINT ["python", "email_server.py"]
-
-# Final stage
-FROM without-grpc-health-probe-bin
-
-COPY --from=builder /bin/grpc_health_probe /bin/grpc_health_probe
