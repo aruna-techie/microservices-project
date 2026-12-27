@@ -16,7 +16,7 @@ pipeline {
             steps {
                 script {
                     withDockerRegistry(credentialsId: 'docker-cred', toolName: 'docker') {
-                        sh "docker push aruna1105/java-microservices:loadbalancer"
+                        sh "docker push aruna1105/java-microservices:loadgenerator"
                     }
                 }
             }
